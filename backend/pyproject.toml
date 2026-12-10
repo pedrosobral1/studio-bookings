@@ -1,0 +1,16 @@
+[project]
+name = "studio-bookings"
+version = "0.1.0"
+description = "Estúdio Progressões: room bookings API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
