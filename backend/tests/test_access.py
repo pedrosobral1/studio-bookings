@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from app.db import BookingRequest, SessionLocal, Setting
-from app.main import _send_request_notification, app
+from app.main import app
+from app.notifications import send_request_notification
 
 from .test_bookings import OWNER_PASSWORD, book, client  # noqa: F401
 
@@ -166,8 +167,8 @@ def test_email_delivery_failure_is_visible_to_owner(owner, monkeypatch):
         def __init__(self, *args, **kwargs):
             raise OSError("offline")
 
-    monkeypatch.setattr("app.main.smtplib.SMTP", BrokenSMTP)
-    _send_request_notification(
+    monkeypatch.setattr("app.notifications.smtplib.SMTP", BrokenSMTP)
+    send_request_notification(
         "owner@example.com", "big", DAY, DAY, "Banda C", "000000", ""
     )
     assert owner.get("/api/settings").json()["email_delivery_failed"] is True

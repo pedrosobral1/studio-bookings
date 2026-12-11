@@ -9,7 +9,7 @@ from datetime import date, datetime
 
 import pytest
 
-import app.main as main
+import app.routers.whatsapp as webhook
 from app.whatsapp import allowed_senders, parse_booking_request, verify_signature
 
 from .test_bookings import client  # noqa: F401  (fixture: clean database per test)
@@ -88,7 +88,7 @@ def hook(client, monkeypatch):  # noqa: F811
     monkeypatch.setenv("WHATSAPP_ALLOWED_SENDERS", "100,200")
     monkeypatch.delenv("WHATSAPP_ALLOWED_SENDER", raising=False)
     sent: list[tuple[str, str]] = []
-    monkeypatch.setattr(main, "send_text_message", lambda to, text: sent.append((to, text)))
+    monkeypatch.setattr(webhook, "send_text_message", lambda to, text: sent.append((to, text)))
     client.sent = sent
     return client
 

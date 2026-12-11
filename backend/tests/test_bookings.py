@@ -7,7 +7,9 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import auth  # noqa: E402
-from app.main import LOGIN_LIMIT, REQUEST_LIMIT, app  # noqa: E402
+from app.main import app  # noqa: E402
+from app.routers.auth import LOGIN_LIMIT  # noqa: E402
+from app.routers.public import REQUEST_LIMIT  # noqa: E402
 
 os.environ["OWNER_PASSWORD_HASH"] = auth.hash_password(OWNER_PASSWORD)
 
