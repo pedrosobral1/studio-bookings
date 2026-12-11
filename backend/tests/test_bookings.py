@@ -16,9 +16,9 @@ os.environ["OWNER_PASSWORD_HASH"] = auth.hash_password(OWNER_PASSWORD)
 
 @pytest.fixture()
 def client():
-    LOGIN_LIMIT.reset()
-    REQUEST_LIMIT.reset()
-    with TestClient(app) as c:
+    with TestClient(app) as c:  # startup runs the migrations
+        LOGIN_LIMIT.reset()
+        REQUEST_LIMIT.reset()
         assert c.post("/api/auth/login", json={"username": "demo-owner", "password": OWNER_PASSWORD}).status_code == 204
         for b in c.get("/api/bookings", params={"start": "2000-01-01T00:00", "end": "2100-01-01T00:00"}).json():
             c.delete(f"/api/bookings/{b['id']}")

@@ -1,4 +1,4 @@
-"""Owner login: scrypt password hash (stdlib), server-side sessions, simple rate limits.
+"""Owner login: scrypt password hash (stdlib), session tokens and database-backed rate limits.
 
 Make a password hash for the server's env file (OWNER_PASSWORD_HASH) with:
 
@@ -9,9 +9,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-import threading
 import time
-from collections import defaultdict, deque
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from .db import RateLimitHit, SessionLocal
 
 _N, _R, _P = 2**15, 8, 1
 _MAXMEM = 64 * 1024 * 1024
@@ -46,28 +49,40 @@ def token_hash(token: str) -> str:
 
 
 class RateLimiter:
-    """At most `limit` hits per key in a sliding window of `window` seconds (in memory)."""
+    """At most `limit` hits per key in a sliding window of `window` seconds.
 
-    def __init__(self, limit: int, window: float):
-        self.limit, self.window = limit, window
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
-        self._lock = threading.Lock()
+    Hits are stored in the database, so a restart or a second worker doesn't reset the count.
+    allow/hit use the request's own session: on SQLite a second session in the same request
+    would wait for the write lock that the first one holds.
+    """
 
-    def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            q = self._hits[key]
-            while q and now - q[0] > self.window:
-                q.popleft()
-            return len(q) < self.limit
+    def __init__(self, bucket: str, limit: int, window: float):
+        self.bucket, self.limit, self.window = bucket, limit, window
 
-    def hit(self, key: str) -> None:
-        with self._lock:
-            self._hits[key].append(time.monotonic())
+    def _key(self, key: str) -> str:
+        return hashlib.sha256(f"{self.bucket}:{key}".encode()).hexdigest()
+
+    def allow(self, db: Session, key: str) -> bool:
+        since = time.time() - self.window
+        count = db.scalar(
+            select(func.count()).select_from(RateLimitHit).where(
+                RateLimitHit.bucket == self.bucket,
+                RateLimitHit.key_hash == self._key(key),
+                RateLimitHit.at > since,
+            )
+        )
+        return count < self.limit
+
+    def hit(self, db: Session, key: str) -> None:
+        """Count one attempt. The caller commits."""
+        now = time.time()
+        db.execute(delete(RateLimitHit).where(RateLimitHit.bucket == self.bucket, RateLimitHit.at <= now - self.window))
+        db.add(RateLimitHit(bucket=self.bucket, key_hash=self._key(key), at=now))
 
     def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
+        with SessionLocal() as db:
+            db.execute(delete(RateLimitHit).where(RateLimitHit.bucket == self.bucket))
+            db.commit()
 
 
 if __name__ == "__main__":

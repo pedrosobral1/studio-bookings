@@ -1,15 +1,32 @@
-"""Database: SQLite by default, Postgres later by changing DB_URL only."""
+"""Database: SQLite by default, Postgres by changing DB_URL only. Schema changes go through Alembic."""
 import os
 from datetime import datetime
+from pathlib import Path
 
-from sqlalchemy import Boolean, DateTime, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, Float, Index, String, Text, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 DB_URL = os.environ.get("DB_URL", "sqlite:///./studio.db")
+IS_SQLITE = DB_URL.startswith("sqlite")
 engine = create_engine(
     DB_URL,
-    connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {},
+    connect_args={"check_same_thread": False, "timeout": 15} if IS_SQLITE else {},
 )
+
+if IS_SQLITE:
+    # pysqlite opens transactions lazily (on the first write), so two requests could both
+    # read "slot is free" and then both insert. BEGIN IMMEDIATE takes SQLite's write lock at
+    # the start of every transaction: check-then-insert runs one request at a time.
+    @event.listens_for(engine, "connect")
+    def _sqlite_connect(dbapi_conn, _record):
+        dbapi_conn.isolation_level = None  # let SQLAlchemy emit BEGIN itself
+        dbapi_conn.execute("PRAGMA journal_mode=WAL")  # readers don't block the writer
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+    @event.listens_for(engine, "begin")
+    def _sqlite_begin(conn):
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
@@ -78,5 +95,29 @@ class BookingRequest(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class RateLimitHit(Base):
+    """One counted attempt (failed login, customer request). Survives restarts and is shared by
+    every worker process. Only a hash of the client address is stored, and rows are deleted
+    once they leave the window."""
+
+    __tablename__ = "rate_limit_hits"
+    __table_args__ = (Index("ix_rate_limit_bucket_key_at", "bucket", "key_hash", "at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bucket: Mapped[str] = mapped_column(String(20))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    at: Mapped[float] = mapped_column(Float)  # Unix time
+
+
+MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+
+
 def init_db() -> None:
-    Base.metadata.create_all(engine)
+    """Bring the schema to the latest Alembic revision."""
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
+    cfg.set_main_option("sqlalchemy.url", DB_URL)
+    command.upgrade(cfg, "head")

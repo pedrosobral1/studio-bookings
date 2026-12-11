@@ -18,7 +18,7 @@ from ..schemas import Busy, RequestIn
 
 router = APIRouter(tags=["share link"])
 
-REQUEST_LIMIT = auth.RateLimiter(limit=5, window=60 * 60)  # customer requests per IP
+REQUEST_LIMIT = auth.RateLimiter("request", limit=5, window=60 * 60)  # customer requests per IP
 MAX_PENDING = 30  # pending requests in total, so a flood can't fill the owner's inbox
 
 
@@ -60,7 +60,7 @@ def public_request(
     if data.website:
         return {"ok": True}  # quietly drop bots
     ip = client_ip(request)
-    if not REQUEST_LIMIT.allow(ip):
+    if not REQUEST_LIMIT.allow(db, ip):
         raise HTTPException(429, "Já enviou vários pedidos. Tente mais tarde ou contacte o estúdio.")
     today = now()
     if data.start < today or data.start > today + timedelta(days=365):
@@ -70,13 +70,13 @@ def public_request(
         raise HTTPException(503, "Há muitos pedidos por confirmar. Contacte o estúdio diretamente.")
     end = data.start + timedelta(hours=data.hours)
     check_free(db, data, end, reveal=False)
-    REQUEST_LIMIT.hit(ip)
+    REQUEST_LIMIT.hit(db, ip)
     db.add(BookingRequest(
         studio=data.studio, start=data.start, end=end, client_name=data.client_name,
         phone=data.phone.strip(), note=data.note.strip(),
     ))
-    db.commit()
     recipient = get_setting(db, "notification_email")
+    db.commit()  # one transaction: overlap check, rate-limit hit and request
     if recipient and smtp_ready():
         background_tasks.add_task(
             send_request_notification,

@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .db import Booking
@@ -16,7 +16,12 @@ def check_free(
     """Same studio, overlapping hours -> 409. Back-to-back (one ends 23:00, next starts 23:00) is fine.
 
     reveal=False hides who holds the slot, for customers on the share link.
+
+    Call it in the same transaction as the insert. On SQLite every transaction already holds
+    the write lock (see db.py); on Postgres a per-studio advisory lock does the same job.
     """
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:studio))"), {"studio": data.studio})
     q = select(Booking).where(
         Booking.studio == data.studio, Booking.start < end, Booking.end > data.start
     )
