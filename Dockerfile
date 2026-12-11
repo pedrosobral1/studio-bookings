@@ -17,8 +17,15 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
-# ---- 3. Runtime: no build tools, no root ----
+# ---- 3. Runtime: no build tools, no pip, no root ----
 FROM python:3.13-slim
+# Take the Debian security fixes published since the base image was built, and remove pip:
+# nothing installs packages at runtime, and pip's bundled libraries are attack surface.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall -y pip \
+ && rm -rf /usr/local/bin/pip* /root/.cache
 RUN groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app \
  && mkdir -p /data && chown app:app /data
 WORKDIR /app
