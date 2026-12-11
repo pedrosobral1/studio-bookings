@@ -9,7 +9,7 @@ from app import auth
 from app.db import SessionLocal, engine
 from app.main import app
 
-from .test_bookings import OWNER_PASSWORD, client  # noqa: F401  (fixture: clean database per test)
+from .test_bookings import BROWSER, OWNER_PASSWORD, client  # noqa: F401  (fixture: clean database per test)
 
 SLOT = {"studio": "big", "start": "2026-12-19T21:00:00", "hours": 2}
 
@@ -21,7 +21,7 @@ def test_parallel_requests_cannot_double_book(client):  # noqa: F811
     barrier = Barrier(workers)
 
     def attempt(i: int) -> int:
-        c = TestClient(app, cookies={"sp_session": cookie})  # no `with`: startup already ran
+        c = TestClient(app, cookies={"sp_session": cookie}, headers=BROWSER)  # no `with`: startup already ran
         barrier.wait(timeout=10)
         return c.post("/api/bookings", json=SLOT | {"client_name": f"Banda {i}"}).status_code
 

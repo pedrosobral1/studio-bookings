@@ -14,9 +14,13 @@ from app.routers.public import REQUEST_LIMIT  # noqa: E402
 os.environ["OWNER_PASSWORD_HASH"] = auth.hash_password(OWNER_PASSWORD)
 
 
+# What a browser on the app's own page sends with every write.
+BROWSER = {"Origin": "http://testserver"}
+
+
 @pytest.fixture()
 def client():
-    with TestClient(app) as c:  # startup runs the migrations
+    with TestClient(app, headers=BROWSER) as c:  # startup runs the migrations
         LOGIN_LIMIT.reset()
         REQUEST_LIMIT.reset()
         assert c.post("/api/auth/login", json={"username": "demo-owner", "password": OWNER_PASSWORD}).status_code == 204

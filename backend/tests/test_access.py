@@ -9,7 +9,7 @@ from app.db import BookingRequest, SessionLocal, Setting
 from app.main import app
 from app.notifications import send_request_notification
 
-from .test_bookings import OWNER_PASSWORD, book, client  # noqa: F401
+from .test_bookings import BROWSER, OWNER_PASSWORD, book, client  # noqa: F401
 
 DAY = date.today() + timedelta(days=30)
 FUTURE = f"{DAY}T21:00:00"
@@ -32,7 +32,7 @@ def owner(client):  # noqa: F811
 
 @pytest.fixture()
 def anon():
-    with TestClient(app) as c:
+    with TestClient(app, headers=BROWSER) as c:
         yield c
 
 
@@ -73,6 +73,13 @@ def test_login_cookie_and_logout(owner):
 def test_cross_site_write_refused(owner):
     r = owner.post("/api/bookings", json={}, headers={"origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_write_without_origin_or_referer_refused(owner):
+    del owner.headers["origin"]
+    assert owner.post("/api/bookings", json={}).status_code == 403
+    r = owner.post("/api/bookings", json={}, headers={"referer": "http://testserver/"})
+    assert r.status_code != 403  # same-site Referer is enough when Origin is missing
 
 
 # ---------- share link ----------

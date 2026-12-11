@@ -30,9 +30,12 @@ async def same_origin_writes(request: Request, call_next):
     The WhatsApp webhook is checked by Meta's signature instead.
     """
     if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path != WEBHOOK_PATH:
-        origin = request.headers.get("origin")
+        # Browsers send Origin on every POST/PUT/DELETE; fall back to Referer, and refuse a write that has neither.
+        source = request.headers.get("origin") or request.headers.get("referer")
         allowed = {o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()}
-        if origin and urlsplit(origin).netloc != request.headers.get("host", "") and origin.rstrip("/") not in allowed:
+        parts = urlsplit(source or "")
+        if not source or (parts.netloc != request.headers.get("host", "")
+                          and f"{parts.scheme}://{parts.netloc}" not in allowed):
             return JSONResponse({"detail": "Pedido de outra origem recusado."}, status_code=403)
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
