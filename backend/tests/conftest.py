@@ -4,4 +4,4 @@ import tempfile
 
 os.environ["DB_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["COOKIE_SECURE"] = "0"  # the test client talks plain http
-os.environ["OWNER_USERNAME"] = "maria"
+os.environ["OWNER_USERNAME"] = "demo-owner"

@@ -130,7 +130,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Estúdio Progressões — reservas", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Studio Bookings", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 SESSION_COOKIE = "sp_session"
 SESSION_DAYS = 14
@@ -299,7 +299,8 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
     if not LOGIN_LIMIT.allow(ip):
         raise HTTPException(429, "Demasiadas tentativas. Tente de novo daqui a 15 minutos.")
     stored = os.getenv("OWNER_PASSWORD_HASH", "")
-    user_ok = hmac.compare_digest(data.username.strip().casefold(), os.getenv("OWNER_USERNAME", "maria").casefold())
+    expected_user = os.getenv("OWNER_USERNAME", "").strip().casefold()
+    user_ok = bool(expected_user) and hmac.compare_digest(data.username.strip().casefold(), expected_user)
     # Always run the hash check, so a wrong username takes as long as a wrong password.
     pass_ok = auth.verify_password(data.password, stored or auth.hash_password("unused"))
     if not (stored and user_ok and pass_ok):

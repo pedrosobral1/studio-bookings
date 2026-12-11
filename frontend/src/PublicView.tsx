@@ -76,7 +76,7 @@ export default function PublicView({ token }: { token: string }) {
   return (
     <div className="layout">
       <aside>
-        <h1>Estúdio Progressões</h1>
+        <h1>Estúdio de Ensaios</h1>
         <p className="hint">Disponibilidade dos estúdios. Clique num dia ou numa hora livre para pedir uma reserva.</p>
         <button className="primary wide" onClick={() => openRequest(new Date(), true)}>+ Pedir reserva</button>
         {sent && <p className="ok">Pedido enviado. O estúdio vai confirmar consigo.</p>}

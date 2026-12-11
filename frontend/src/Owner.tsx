@@ -38,7 +38,7 @@ function Login({ onIn }: { onIn: () => void }) {
   return (
     <div className="center">
       <form className="dialog" onSubmit={submit}>
-        <h2>Estúdio Progressões</h2>
+        <h2>Estúdio de Ensaios</h2>
         <p className="hint">Área da gestão</p>
         <label>
           Utilizador

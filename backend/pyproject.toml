@@ -1,7 +1,7 @@
 [project]
 name = "studio-bookings"
 version = "0.1.0"
-description = "Estúdio Progressões: room bookings API"
+description = "Booking API for a two-room rehearsal studio"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

@@ -163,7 +163,7 @@ export default function App({ onLoggedOut }: { onLoggedOut: () => void }) {
   return (
     <div className="layout">
       <aside>
-        <h1>Estúdio Progressões</h1>
+        <h1>Estúdio de Ensaios</h1>
         <nav className="side-nav" aria-label="Menu principal">
           <button className={page === 'calendar' ? 'primary' : ''} onClick={() => setPage('calendar')}>📅 Calendário</button>
           <button className={page === 'settings' ? 'primary' : ''} onClick={() => setPage('settings')}>⚙️ Definições</button>

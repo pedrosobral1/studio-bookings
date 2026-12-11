@@ -55,8 +55,8 @@ def test_owner_endpoints_need_login(anon):
 
 def test_wrong_password_and_rate_limit(anon):
     for _ in range(5):
-        assert anon.post("/api/auth/login", json={"username": "maria", "password": "wrong"}).status_code == 401
-    r = anon.post("/api/auth/login", json={"username": "maria", "password": OWNER_PASSWORD})
+        assert anon.post("/api/auth/login", json={"username": "demo-owner", "password": "wrong"}).status_code == 401
+    r = anon.post("/api/auth/login", json={"username": "demo-owner", "password": OWNER_PASSWORD})
     assert r.status_code == 429
 
 
