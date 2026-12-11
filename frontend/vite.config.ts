@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Node's process, typed here so the browser-only tsconfig needs no @types/node.
+declare const process: { env: Record<string, string | undefined> };
+
 export default defineConfig({
   plugins: [react()],
   // Keep the browser's Host header: the API refuses writes from another origin.
