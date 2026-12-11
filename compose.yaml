@@ -1,0 +1,26 @@
+# Local or single-server run. Put a TLS reverse proxy (Caddy, Cloudflare) in front for production.
+#   cp backend/.env.example .env   # then fill OWNER_PASSWORD_HASH (see README)
+#   docker compose up --build
+services:
+  app:
+    build: .
+    image: studio-bookings
+    env_file: .env
+    environment:
+      DB_URL: sqlite:////data/studio.db
+    ports:
+      - "127.0.0.1:8010:8010"   # loopback only: the proxy is the only way in
+    volumes:
+      - studio-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    restart: unless-stopped
+
+volumes:
+  studio-data:

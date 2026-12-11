@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Tests
+        run: uv run --locked pytest -q
+      - name: Migrations match the models
+        run: |
+          DB_URL=sqlite:///./check.db uv run alembic upgrade head
+          DB_URL=sqlite:///./check.db uv run alembic check
+      - name: Dependency audit
+        run: uvx pip-audit --strict --progress-spinner off -r <(uv export --locked --no-dev --no-hashes --format requirements-txt)
+        shell: bash
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Type-check and build
+        run: npm run build
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=moderate
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Scan the full history for secrets
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact --exit-code 1
+
+  image:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image
+        run: docker build -t studio-bookings:ci .
+      - name: Smoke test (starts, migrates, answers health)
+        run: |
+          docker run -d --name app --read-only --tmpfs /tmp -v data:/data \
+            -e OWNER_USERNAME=ci -e COOKIE_SECURE=0 -p 127.0.0.1:8010:8010 studio-bookings:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8010/api/health && exit 0; sleep 1; done
+          docker logs app; exit 1
+      - name: Scan the image for known vulnerabilities
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: studio-bookings:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
