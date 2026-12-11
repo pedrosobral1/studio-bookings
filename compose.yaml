@@ -1,6 +1,7 @@
 # Local or single-server run. Put a TLS reverse proxy (Caddy, Cloudflare) in front for production.
-#   cp backend/.env.example .env   # then fill OWNER_PASSWORD_HASH (see README)
-#   docker compose up --build
+#   cp backend/.env.example .env
+#   docker compose run --rm app python -m app.auth   # prints the hash for OWNER_PASSWORD_HASH
+#   docker compose up --build            # HOST_PORT=8020 docker compose up ... if 8010 is busy
 services:
   app:
     build: .
@@ -9,7 +10,7 @@ services:
     environment:
       DB_URL: sqlite:////data/studio.db
     ports:
-      - "127.0.0.1:8010:8010"   # loopback only: the proxy is the only way in
+      - "127.0.0.1:${HOST_PORT:-8010}:8010"   # loopback only: the proxy is the only way in
     volumes:
       - studio-data:/data
     read_only: true

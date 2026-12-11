@@ -56,7 +56,7 @@ Every protection is in place from the first deploy, not added after an incident.
 |---|---|
 | Password guessing | scrypt (N=2¹⁵) hashes, constant-time comparison, the hash check runs even for an unknown username (no timing oracle), 5 failed logins per IP per 15 min |
 | Session theft | 256-bit random tokens, only their SHA-256 is stored, `HttpOnly` + `Secure` + `SameSite=Strict` cookies, server-side logout and expiry |
-| CSRF | `SameSite=Strict` plus an `Origin` check on every write; cross-site writes get 403 |
+| CSRF | `SameSite=Strict` plus an `Origin` (or `Referer`) check on every write; a write from another site, or with neither header, gets 403 |
 | Customer data leaks (GDPR) | the share link returns busy/free only; clash messages for customers hide who holds the slot; decided requests are deleted after 30 days; the email and WhatsApp code never logs message content or phone numbers |
 | Share link leaked | the owner can rotate it at any time; the old link returns 404 |
 | Request spam | 5 requests per IP per hour, a honeypot field, and a cap of 30 pending requests |
@@ -70,36 +70,56 @@ Every protection is in place from the first deploy, not added after an incident.
 
 ## Run it
 
+You need either **Docker with Compose v2**, or **Node.js 24 and [uv](https://docs.astral.sh/uv/)**
+(uv fetches Python 3.12+ itself). The dashboard is in Portuguese.
+
+The app uses port **8010**. If something else already uses it, pick another port as shown below;
+otherwise the dashboard would talk to that other program and sign-in would fail.
+
 **With Docker**
 
 ```bash
 cp backend/.env.example .env
-(cd backend && uv run python -m app.auth)   # prints a password hash
-# put the hash in .env as OWNER_PASSWORD_HASH='...'
-docker compose up --build
+docker compose build
+docker compose run --rm app python -m app.auth   # asks for a demo password (12+ characters), prints its hash
 ```
 
-Open [127.0.0.1:8010](http://127.0.0.1:8010) and sign in as `demo-owner`. Behind HTTPS, remove `COOKIE_SECURE=0` from `.env`.
+Put the printed hash in `.env` as `OWNER_PASSWORD_HASH='...'` (single quotes), then:
 
-**For development** (Node.js 24 and [uv](https://docs.astral.sh/uv/), two terminals):
+```bash
+docker compose up        # or: HOST_PORT=8020 docker compose up
+```
+
+Open [127.0.0.1:8010](http://127.0.0.1:8010) and sign in as `demo-owner` with that password.
+Behind HTTPS, remove `COOKIE_SECURE=0` from `.env`.
+
+**For development** (two terminals)
+
+Once, create `backend/.env.local`. It asks for a demo password of at least 12 characters:
 
 ```bash
 cd backend
 uv sync --locked
 umask 077
-demo_hash="$(uv run python -m app.auth)" &&
-  sed "s/^OWNER_PASSWORD_HASH=$/OWNER_PASSWORD_HASH='${demo_hash}'/" .env.example > .env.local &&
-  uv run python -m uvicorn app.main:app --host 127.0.0.1 --port 8010 --env-file .env.local --no-access-log
-unset demo_hash
+hash="$(uv run python -m app.auth)" && sed "s|^OWNER_PASSWORD_HASH=$|OWNER_PASSWORD_HASH='$hash'|" .env.example > .env.local
+unset hash
+```
+
+Then start the API, and the dashboard in a second terminal:
+
+```bash
+cd backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8010 --env-file .env.local --no-access-log
 ```
 
 ```bash
 cd frontend
 npm ci
-npm run dev -- --host 127.0.0.1
+npm run dev -- --host 127.0.0.1          # if the API runs on another port: API_PORT=8020 npm run dev -- --host 127.0.0.1
 ```
 
-Open [127.0.0.1:5173](http://127.0.0.1:5173). Choose a demo password of at least 12 characters when prompted. SMTP and WhatsApp settings are optional.
+Open [127.0.0.1:5173](http://127.0.0.1:5173) and sign in as `demo-owner`. E-mail, WhatsApp and
+extra origins are optional; they are listed, commented out, in `backend/.env.example`.
 
 ## Walk through a booking
 

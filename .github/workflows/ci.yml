@@ -68,6 +68,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build the image
         run: docker build -t studio-bookings:ci .
+      - name: The README's Docker hash step works
+        run: |
+          printf 'ci-password-1234\nci-password-1234\n' | docker run -i --rm studio-bookings:ci python -m app.auth | grep -q '^scrypt\$'
       - name: Smoke test (starts, migrates, answers health)
         run: |
           docker run -d --name app --read-only --tmpfs /tmp -v data:/data \
