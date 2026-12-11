@@ -9,6 +9,10 @@ services:
     env_file: .env
     environment:
       DB_URL: sqlite:////data/studio.db
+      # A proxy on the host reaches the container through this network's gateway, not 127.0.0.1.
+      # Trust forwarded client addresses from that gateway only, so rate limits see each visitor.
+      FORWARDED_ALLOW_IPS: 172.30.0.1
+    networks: [studio]
     ports:
       - "127.0.0.1:${HOST_PORT:-8010}:8010"   # loopback only: the proxy is the only way in
     volumes:
@@ -25,3 +29,10 @@ services:
 
 volumes:
   studio-data:
+
+networks:
+  studio:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
