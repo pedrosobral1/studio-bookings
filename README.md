@@ -1,14 +1,87 @@
-# Studio HR · Studio Bookings
+# Studio Bookings
 
-A booking dashboard for a two-room rehearsal studio. Staff manage reservations in one calendar. Customers open a share link to see availability and request a slot. The owner approves or declines each request from the dashboard.
+[![CI](https://github.com/pedrosobral1/studio-bookings/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrosobral1/studio-bookings/actions/workflows/ci.yml)
 
-The interface is in European Portuguese. The frontend uses React, TypeScript, Vite, and FullCalendar. The FastAPI backend uses SQLAlchemy and SQLite.
+A booking system for a two-room rehearsal studio. Staff manage reservations in one calendar. Customers open a share link to see availability and request a slot, and the owner approves or declines each request. Approved musicians can also book by WhatsApp message.
 
-## Run the demo
+**Stack:** React 19 + TypeScript + Vite + FullCalendar · FastAPI + SQLAlchemy 2 + Alembic · SQLite (Postgres-ready) · Docker · GitHub Actions.
+The interface is in European Portuguese, built for a real studio in Porto. This repository is a demo copy with fictional data.
 
-Install Node.js 24 and uv. Use two terminals from the repo root.
+| Owner dashboard | Customer share link |
+|---|---|
+| ![Owner dashboard: week calendar with two rooms and pending requests](docs/screenshots/owner-dashboard.png) | ![Customer view: the same week, showing only busy slots](docs/screenshots/customer-share-link.png) |
 
-**Backend**
+The customer sees the same week with every slot marked only as *Reservado*: no names, phones or notes leave the server.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Owner([Owner browser]) -->|session cookie| Proxy
+    Customer([Customer browser]) -->|share link| Proxy
+    Meta([WhatsApp Cloud API]) -->|signed webhook| Proxy
+    Proxy[TLS reverse proxy<br/>Caddy / Cloudflare] --> API
+
+    subgraph Container [Docker container · non-root · read-only]
+        API[FastAPI] --> Routers
+        Routers[routers: auth · bookings · requests<br/>public · settings · whatsapp] --> Rules[booking_rules<br/>overlap check + lock]
+        Rules --> DB[(SQLite WAL<br/>or Postgres)]
+        API --> SPA[built React dashboard]
+    end
+
+    API -.->|optional| SMTP[SMTP: new-request email]
+    API -.->|reply| Meta
+```
+
+```
+backend/
+  app/
+    main.py            app factory, security headers, CSRF origin check
+    routers/           one module per area of the API
+    booking_rules.py   overlap check, run in the same transaction as the write
+    schemas.py         Pydantic models: opening hours, half-hour starts, lengths
+    auth.py            scrypt hashing, session tokens, database-backed rate limits
+    db.py              models, SQLite write lock, Alembic upgrade on start
+    whatsapp.py        message parser (Portuguese dates), signature check, sender
+  migrations/          Alembic revisions
+  tests/               50 tests: rules, access control, webhook, concurrency
+frontend/src/          owner dashboard and public page (same SPA)
+```
+
+## Security design
+
+Every protection is in place from the first deploy, not added after an incident.
+
+| Threat | Defence |
+|---|---|
+| Password guessing | scrypt (N=2¹⁵) hashes, constant-time comparison, the hash check runs even for an unknown username (no timing oracle), 5 failed logins per IP per 15 min |
+| Session theft | 256-bit random tokens, only their SHA-256 is stored, `HttpOnly` + `Secure` + `SameSite=Strict` cookies, server-side logout and expiry |
+| CSRF | `SameSite=Strict` plus an `Origin` check on every write; cross-site writes get 403 |
+| Customer data leaks (GDPR) | the share link returns busy/free only; clash messages for customers hide who holds the slot; decided requests are deleted after 30 days; the email and WhatsApp code never logs message content or phone numbers |
+| Share link leaked | the owner can rotate it at any time; the old link returns 404 |
+| Request spam | 5 requests per IP per hour, a honeypot field, and a cap of 30 pending requests |
+| Rate limits bypassed by restarts | hits are stored in the database (hashed address, pruned after the window), shared by all workers |
+| Double booking under load | SQLite transactions take the write lock up front (`BEGIN IMMEDIATE`); Postgres uses a per-studio advisory lock. A test fires 8 parallel bookings for one slot and expects exactly one success |
+| Forged WhatsApp webhooks | HMAC-SHA256 signature check with Meta's app secret, an allowlist of sender numbers, 64 KB body limit |
+| Webhook retries | each message ID is processed once; the booking and the idempotency record commit together |
+| API reconnaissance | no `/docs` or `/openapi.json` in production; `nosniff`, `DENY` framing and `no-referrer` headers |
+| Container escape / lateral movement | non-root user, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, memory and PID limits, port bound to loopback behind the proxy |
+| Vulnerable dependencies and leaked secrets | CI runs pip-audit, npm audit, a Trivy image scan and gitleaks over the full history |
+
+## Run it
+
+**With Docker**
+
+```bash
+cp backend/.env.example .env
+(cd backend && uv run python -m app.auth)   # prints a password hash
+# put the hash in .env as OWNER_PASSWORD_HASH='...'
+docker compose up --build
+```
+
+Open [127.0.0.1:8010](http://127.0.0.1:8010) and sign in as `demo-owner`. Behind HTTPS, remove `COOKIE_SECURE=0` from `.env`.
+
+**For development** (Node.js 24 and [uv](https://docs.astral.sh/uv/), two terminals):
 
 ```bash
 cd backend
@@ -20,33 +93,33 @@ demo_hash="$(uv run python -m app.auth)" &&
 unset demo_hash
 ```
 
-Choose a local demo password of at least 12 characters when prompted. The example uses a local SQLite database and allows session cookies over loopback HTTP.
-
-**Frontend**
-
 ```bash
 cd frontend
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open [localhost:5173](http://127.0.0.1:5173) and sign in as `demo-owner` with the password you just chose. The calendar starts empty. SMTP and WhatsApp credentials are optional for this workflow.
+Open [127.0.0.1:5173](http://127.0.0.1:5173). Choose a demo password of at least 12 characters when prompted. SMTP and WhatsApp settings are optional.
 
 ## Walk through a booking
 
 1. Sign in as the owner and copy the customer link with **Copiar link**.
-2. Open it in a private window. Pick a future date and submit a request with fictional customer details.
-3. Back in the owner dashboard, approve it under **Pedidos por confirmar**. The approved booking appears in the calendar and its time slot shows as busy on the customer page.
+2. Open it in a private window, pick a free slot and send a request with fictional details.
+3. Back in the dashboard, approve it under **Pedidos por confirmar**. It appears in the calendar and shows as busy on the customer page.
 
-## How it works
+## Design decisions
 
-- The FastAPI backend enforces booking hours, half-hour start times, and overlap rules per room.
-- Owner sessions store token hashes server-side. The share link exposes room availability without customer names, phone numbers, or notes, and the owner can rotate the link.
-- Requests wait for owner approval before becoming reservations. Optional adapters support email notifications and WhatsApp booking messages.
+- **SQLite first.** One small studio, one server: SQLite in WAL mode is fast, needs no extra service and is backed up by copying one file. `DB_URL` switches to Postgres with no code change; the advisory lock is already there.
+- **Write lock on every transaction (SQLite).** Simple and provably correct for this load. The cost is that requests touching the database run one at a time, which is fine at a few requests per second. At higher load, move to Postgres, where only bookings in the same studio wait for each other.
+- **Naive local times.** The studio works in Lisbon time only, so bookings are stored as Lisbon wall-clock times. This avoids converting every value and keeps 21:00 meaning 21:00 across daylight-saving changes.
+- **One owner account in the env file.** There's no user table to attack or manage. Multi-staff support would mean adding users with roles and moving to OIDC sign-in.
 
 ## Checks
 
 ```bash
 (cd backend && uv run --locked pytest -q)
+(cd backend && DB_URL=sqlite:///./check.db uv run alembic upgrade head && DB_URL=sqlite:///./check.db uv run alembic check)
 (cd frontend && npm ci && npm run build)
 ```
+
+Schema changes: edit `app/db.py`, then `uv run alembic revision --autogenerate -m "what changed"`.
