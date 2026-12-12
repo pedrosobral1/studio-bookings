@@ -108,9 +108,15 @@ def _incoming_messages(payload: dict) -> list[dict]:
 
 @router.post("")
 async def receive_whatsapp_webhook(request: Request):
-    raw_body = await request.body()
-    if len(raw_body) > MAX_BODY:
+    # Stop reading as soon as the body passes the limit, so a huge unsigned POST never fills memory.
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BODY:
         raise HTTPException(413, "Webhook payload is too large.")
+    raw_body = b""
+    async for chunk in request.stream():
+        raw_body += chunk
+        if len(raw_body) > MAX_BODY:
+            raise HTTPException(413, "Webhook payload is too large.")
     app_secret = os.getenv("WHATSAPP_APP_SECRET", "").strip()
     if not app_secret:
         raise HTTPException(503, "Webhook signature verification is not configured.")

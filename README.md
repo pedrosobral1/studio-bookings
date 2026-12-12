@@ -44,7 +44,7 @@ backend/
     db.py              models, SQLite write lock, Alembic upgrade on start
     whatsapp.py        message parser (Portuguese dates), signature check, sender
   migrations/          Alembic revisions
-  tests/               50 tests: rules, access control, webhook, concurrency
+  tests/               tests: rules, access control, webhook, concurrency
 frontend/src/          owner dashboard and public page (same SPA)
 ```
 
@@ -64,7 +64,7 @@ Every protection is in place from the first deploy, not added after an incident.
 | Double booking under load | SQLite transactions take the write lock up front (`BEGIN IMMEDIATE`); Postgres uses a per-studio advisory lock. A test fires 8 parallel bookings for one slot and expects exactly one success |
 | Forged WhatsApp webhooks | HMAC-SHA256 signature check with Meta's app secret, an allowlist of sender numbers, 64 KB body limit |
 | Webhook retries | each message ID is processed once; the booking and the idempotency record commit together |
-| API reconnaissance | no `/docs` or `/openapi.json` in production; `nosniff`, `DENY` framing and `no-referrer` headers |
+| API reconnaissance | no `/docs` or `/openapi.json` in production; a strict Content-Security-Policy, HSTS, `nosniff`, `DENY` framing and `no-referrer` headers |
 | Container escape / lateral movement | non-root user, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, memory and PID limits, port bound to loopback behind the proxy |
 | Vulnerable dependencies and leaked secrets | CI runs pip-audit, npm audit, a Trivy image scan and gitleaks over the full history |
 
@@ -109,13 +109,14 @@ Then start the API, and the dashboard in a second terminal:
 
 ```bash
 cd backend
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8010 --env-file .env.local --no-access-log
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8010 --env-file .env.local --no-access-log --no-proxy-headers
 ```
 
 ```bash
 cd frontend
 npm ci
-npm run dev -- --host 127.0.0.1          # if the API runs on another port: API_PORT=8020 npm run dev -- --host 127.0.0.1
+npm run dev -- --host 127.0.0.1          # API on another port: API_PORT=8020 npm run dev -- --host 127.0.0.1
+                                         # dashboard on another port: add --port 5174
 ```
 
 Open [127.0.0.1:5173](http://127.0.0.1:5173) and sign in as `demo-owner`. E-mail, WhatsApp and
@@ -132,6 +133,7 @@ extra origins are optional; they are listed, commented out, in `backend/.env.exa
 - **SQLite first.** One small studio, one server: SQLite in WAL mode is fast, needs no extra service and is backed up by copying one file. `DB_URL` switches to Postgres with no code change; the advisory lock is already there.
 - **Write lock on every transaction (SQLite).** Simple and provably correct for this load. The cost is that requests touching the database run one at a time, which is fine at a few requests per second. At higher load, move to Postgres, where only bookings in the same studio wait for each other.
 - **Naive local times.** The studio works in Lisbon time only, so bookings are stored as Lisbon wall-clock times. This avoids converting every value and keeps 21:00 meaning 21:00 across daylight-saving changes.
+- **Limits by client address.** Login and request limits count per IP, so the app must see the visitor's real address and nothing else. uvicorn trusts `X-Forwarded-For` only from the addresses in `FORWARDED_ALLOW_IPS` (the proxy); the dev command turns proxy headers off. Behind Cloudflare, the proxy must pass Cloudflare's visitor address, for example in Caddy `reverse_proxy { header_up X-Forwarded-For {http.request.header.CF-Connecting-IP} }` with the origin firewalled to Cloudflare only; otherwise every visitor shares one address and five bad logins lock everyone out.
 - **One owner account in the env file.** There's no user table to attack or manage. Multi-staff support would mean adding users with roles and moving to OIDC sign-in.
 
 ## Checks

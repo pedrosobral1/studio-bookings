@@ -176,3 +176,9 @@ def test_outside_opening_hours_gets_reply(hook):
     post(hook, "100", "Grande 2h 12 dezembro 2099 22h cliente: X", "late")
     assert bookings(hook) == []
     assert "09:00" in hook.sent[0][1]
+
+
+def test_oversized_webhook_refused(hook):
+    body = b"x" * (webhook.MAX_BODY + 1)
+    r = hook.post("/api/whatsapp/webhook", content=body, headers={"x-hub-signature-256": sign(body)})
+    assert r.status_code == 413

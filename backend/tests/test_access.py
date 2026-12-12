@@ -179,3 +179,11 @@ def test_email_delivery_failure_is_visible_to_owner(owner, monkeypatch):
         "owner@example.com", "big", DAY, DAY, "Banda C", "000000", ""
     )
     assert owner.get("/api/settings").json()["email_delivery_failed"] is True
+
+
+
+def test_security_headers(client):  # noqa: F811
+    headers = client.get("/api/health").headers
+    assert "default-src 'self'" in headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-content-type-options"] == "nosniff"

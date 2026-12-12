@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .db import init_db
+from .deps import cookie_secure
 from .routers import auth, bookings, public, requests, settings, whatsapp
 
 WEBHOOK_PATH = "/api/whatsapp/webhook"
@@ -41,8 +42,15 @@ async def same_origin_writes(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    if cookie_secure():
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
+
+# Only the app's own files may load. Inline styles are allowed for the studio colour dots.
+CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; "
+       "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'")
 
 for module in (auth, settings, public, requests, bookings, whatsapp):
     app.include_router(module.router)
