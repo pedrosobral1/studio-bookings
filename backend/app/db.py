@@ -89,6 +89,7 @@ class BookingRequest(Base):
     end: Mapped[datetime] = mapped_column(DateTime)
     client_name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(40))
+    email: Mapped[str] = mapped_column(String(254), default="", server_default="")
     note: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending|approved|rejected
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

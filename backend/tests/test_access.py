@@ -126,6 +126,28 @@ def test_request_reject(owner, anon):
     assert owner.post(f"/api/requests/{req['id']}/approve").status_code == 404
 
 
+def test_refusal_email_is_sent_once(owner, anon, monkeypatch):
+    sent = []
+    monkeypatch.setenv("SMTP_HOST", "smtp.example")
+    monkeypatch.setenv("SMTP_FROM", "studio@example.com")
+    monkeypatch.setattr("app.notifications._deliver", sent.append)
+    token = share(owner)
+    path = f"/api/public/{token}/requests"
+    assert anon.post(path, json=request_body(email="a@example.com,b@example.com")).status_code == 422
+    assert anon.post(path, json=request_body(email="customer@example.com")).status_code == 201
+    [req] = owner.get("/api/requests").json()
+    assert req["email"] == "customer@example.com"
+    reject = f"/api/requests/{req['id']}/reject"
+    assert owner.post(reject, json={"send_email": True, "message": " "}).status_code == 422
+    body = {"send_email": True, "message": "Já não há disponibilidade."}
+    assert anon.post(reject, json=body).status_code == 401
+    assert owner.post(reject, json=body).json() == {"email": "sent"}
+    assert owner.post(reject, json=body).status_code == 404
+    [message] = sent
+    assert message["To"] == "customer@example.com"
+    assert body["message"] in message.get_content()
+
+
 def test_request_conflict_hides_other_client(owner, anon):
     book(owner, start=FUTURE, client_name="Segredo")
     token = share(owner)

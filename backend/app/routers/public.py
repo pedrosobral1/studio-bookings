@@ -73,7 +73,7 @@ def public_request(
     REQUEST_LIMIT.hit(db, ip)
     db.add(BookingRequest(
         studio=data.studio, start=data.start, end=end, client_name=data.client_name,
-        phone=data.phone.strip(), note=data.note.strip(),
+        phone=data.phone.strip(), email=data.email, note=data.note.strip(),
     ))
     recipient = get_setting(db, "notification_email")
     db.commit()  # one transaction: overlap check, rate-limit hit and request

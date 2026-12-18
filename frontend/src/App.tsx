@@ -6,6 +6,7 @@ import interactionPlugin from '@fullcalendar/interaction';
 import ptLocale from '@fullcalendar/core/locales/pt';
 import { api, LoggedOut, STUDIOS, toLocalIso, type Booking, type BookingRequest, type Studio } from './api';
 import BookingDialog, { type Draft } from './BookingDialog';
+import RefuseDialog from './RefuseDialog';
 import SettingsPanel from './SettingsPanel';
 
 const STUDIO_KEYS = Object.keys(STUDIOS) as Studio[];
@@ -20,6 +21,7 @@ export default function App({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   const [requests, setRequests] = useState<BookingRequest[]>([]);
+  const [refusing, setRefusing] = useState<BookingRequest | null>(null);
   const [shareUrl, setShareUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -47,11 +49,9 @@ export default function App({ onLoggedOut }: { onLoggedOut: () => void }) {
     api.share().then((r) => setShareUrl(`${window.location.origin}/p/${r.token}`)).catch(fail);
   }, [fail]);
 
-  async function decide(id: number, approve: boolean) {
+  async function approve(id: number) {
     try {
-      if (approve) await api.approve(id);
-      else if (confirm('Recusar este pedido?')) await api.reject(id);
-      else return;
+      await api.approve(id);
       await load();
     } catch (e) {
       fail(e);
@@ -206,10 +206,11 @@ export default function App({ onLoggedOut }: { onLoggedOut: () => void }) {
                   <div className="request-name"><b>{r.client_name}</b> · {r.studio === 'big' ? 'Grande' : 'Pequeno'}</div>
                   <div className="request-line">{fmt(r.start)}–{r.end.slice(11, 16)}</div>
                   <div className="request-line"><a href={`tel:${r.phone}`}>{r.phone}</a></div>
+                  {r.email && <div className="request-line"><a href={`mailto:${encodeURIComponent(r.email).replace('%40', '@')}`}>{r.email}</a></div>}
                   {r.note && <div className="request-note">{r.note}</div>}
                   <div className="actions">
-                    <button className="primary" onClick={() => decide(r.id, true)}>Aprovar</button>
-                    <button className="danger" onClick={() => decide(r.id, false)}>Recusar</button>
+                    <button className="primary" onClick={() => approve(r.id)}>Aprovar</button>
+                    <button className="danger" onClick={() => setRefusing(r)}>Recusar</button>
                   </div>
                 </div>
               </li>
@@ -252,6 +253,7 @@ export default function App({ onLoggedOut }: { onLoggedOut: () => void }) {
       </main>}
 
       {draft && <BookingDialog initial={draft} onSave={save} onDelete={remove} onClose={() => setDraft(null)} />}
+      {refusing && <RefuseDialog request={refusing} onClose={() => setRefusing(null)} onRefused={load} />}
     </div>
   );
 }

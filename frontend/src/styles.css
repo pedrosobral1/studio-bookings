@@ -79,3 +79,19 @@ aside { overflow-y: auto; }
   main { height: 80vh; }
   .settings-page { margin: 0 auto; }
 }
+
+/* Refuse a request with a reply */
+button.danger.solid { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+a.button { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; color: #111827; text-decoration: none; }
+.refuse-summary { margin: 0; font-size: 0.88rem; color: #374151; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
+.refuse-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: -4px; }
+.refuse-row .hint { margin: 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+button.chip { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; }
+.channels { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px 10px; margin: 0; display: grid; gap: 8px; }
+.channels legend { font-size: 0.85rem; color: #374151; padding: 0 4px; }
+.dialog label.channel { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: 0.9rem; color: #1f2937; }
+.channel input { margin-top: 3px; }
+.channel small { display: block; color: #6b7280; font-size: 0.78rem; }
+.channel input:disabled + span { color: #9ca3af; }
+.dialog label .hint { margin: 0; font-size: 0.78rem; }

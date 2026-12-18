@@ -60,6 +60,7 @@ export default function PublicView({ token }: { token: string }) {
       hours: 2,
       client_name: '',
       phone: '',
+      email: '',
       note: '',
     });
   }
@@ -67,7 +68,7 @@ export default function PublicView({ token }: { token: string }) {
   async function send(d: Draft) {
     await publicApi.request(token, {
       studio: d.studio, start: `${d.date}T${d.time}:00`, hours: d.hours,
-      client_name: d.client_name, phone: d.phone, note: d.note, website: '',
+      client_name: d.client_name, phone: d.phone, email: (d.email ?? '').trim(), note: d.note, website: '',
     });
     setDraft(null);
     setSent(true);
