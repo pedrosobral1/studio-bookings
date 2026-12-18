@@ -9,6 +9,7 @@ from email.message import EmailMessage
 from .db import SessionLocal
 from .deps import save_setting
 from .rules import STUDIO_NAMES, now
+from .schemas import RefusalEmailResult
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,47 @@ def _record_email_delivery(success: bool) -> None:
     with SessionLocal() as db:
         save_setting(db, "notification_email_error_at", "" if success else now().isoformat(timespec="seconds"))
         db.commit()
+
+
+def _deliver(message: EmailMessage) -> None:
+    host = os.getenv("SMTP_HOST", "").strip()
+    port = int(os.getenv("SMTP_PORT", "587"))
+    username = os.getenv("SMTP_USERNAME", "")
+    implicit_tls = os.getenv("SMTP_SSL", "0") == "1"
+    if implicit_tls:
+        server = smtplib.SMTP_SSL(host, port, timeout=10, context=ssl.create_default_context())
+    else:
+        server = smtplib.SMTP(host, port, timeout=10)
+    with server:
+        if not implicit_tls and os.getenv("SMTP_STARTTLS", "1") == "1":
+            server.starttls(context=ssl.create_default_context())
+        if username:
+            server.login(username, os.getenv("SMTP_PASSWORD", ""))
+        server.send_message(message)
+
+
+def send_refusal_email(recipient: str, studio: str, start: datetime, end: datetime,
+                       text: str, reply_to: str | None) -> RefusalEmailResult:
+    if not recipient:
+        return "no_address"
+    if not smtp_ready():
+        return "not_configured"
+    try:
+        message = EmailMessage()
+        message["Subject"] = f"O seu pedido de reserva — {STUDIO_NAMES[studio]}"
+        message["From"] = os.getenv("SMTP_FROM", "").strip()
+        message["To"] = recipient
+        if reply_to:
+            message["Reply-To"] = reply_to
+        message.set_content(
+            f"{text}\n\nPedido: {STUDIO_NAMES[studio]}, {start:%d/%m/%Y %H:%M}–{end:%H:%M}\n"
+            "Este pedido não foi confirmado."
+        )
+        _deliver(message)
+        return "sent"
+    except Exception as exc:
+        logger.warning("Refusal email failed (%s)", type(exc).__name__)
+        return "failed"
 
 
 def send_request_notification(email: str, studio: str, start: datetime, end: datetime,
@@ -44,19 +86,7 @@ def send_request_notification(email: str, studio: str, start: datetime, end: dat
         "Entre na área de gestão para aprovar ou recusar o pedido."
     )
     try:
-        port = int(os.getenv("SMTP_PORT", "587"))
-        timeout = 10
-        username = os.getenv("SMTP_USERNAME", "")
-        if os.getenv("SMTP_SSL", "0") == "1":
-            server = smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context())
-        else:
-            server = smtplib.SMTP(host, port, timeout=timeout)
-        with server:
-            if os.getenv("SMTP_SSL", "0") != "1" and os.getenv("SMTP_STARTTLS", "1") == "1":
-                server.starttls(context=ssl.create_default_context())
-            if username:
-                server.login(username, os.getenv("SMTP_PASSWORD", ""))
-            server.send_message(message)
+        _deliver(message)
         _record_email_delivery(success=True)
     except Exception as exc:
         _record_email_delivery(success=False)

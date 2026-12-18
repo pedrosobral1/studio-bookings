@@ -25,9 +25,12 @@ export interface BookingRequest {
   end: string;
   client_name: string;
   phone: string;
+  email: string;
   note: string;
   created_at: string;
 }
+
+export type RefusalEmailResult = 'sent' | 'failed' | 'not_configured' | 'no_address' | 'not_requested';
 
 export interface NotificationSettings {
   email: string;
@@ -87,7 +90,8 @@ export const api = {
 
   requests: () => req<BookingRequest[]>('/requests'),
   approve: (id: number) => req<Booking>(`/requests/${id}/approve`, { method: 'POST' }),
-  reject: (id: number) => req<void>(`/requests/${id}/reject`, { method: 'POST' }),
+  reject: (id: number, body: { message: string; send_email: boolean }) =>
+    req<{ email: RefusalEmailResult }>(`/requests/${id}/reject`, { method: 'POST', body: JSON.stringify(body) }),
   settings: () => req<NotificationSettings>('/settings'),
   saveSettings: (settings: Pick<NotificationSettings, 'email' | 'phone'>) =>
     req<NotificationSettings>('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
@@ -100,6 +104,6 @@ const range = (start: Date, end: Date) =>
 export const publicApi = {
   busy: (token: string, start: Date, end: Date) =>
     req<Busy[]>(`/public/${encodeURIComponent(token)}/availability?${range(start, end)}`),
-  request: (token: string, b: BookingInput & { website: string }) =>
+  request: (token: string, b: BookingInput & { email: string; website: string }) =>
     req<{ ok: boolean }>(`/public/${encodeURIComponent(token)}/requests`, { method: 'POST', body: JSON.stringify(b) }),
 };

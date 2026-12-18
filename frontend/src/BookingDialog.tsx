@@ -9,6 +9,8 @@ export interface Draft {
   hours: number;
   client_name: string;
   phone: string;
+  /** Customer requests only: optional, used just to answer the request. */
+  email?: string;
   note: string;
 }
 
@@ -79,7 +81,7 @@ export default function BookingDialog({ initial, onSave, onDelete, onClose, mode
         }}
       >
         <h2>{isRequest ? 'Pedir reserva' : d.id ? 'Editar reserva' : 'Nova reserva'}</h2>
-        {isRequest && <p className="hint">O estúdio confirma o pedido por telefone ou WhatsApp.</p>}
+        {isRequest && <p className="hint">O estúdio responde ao pedido por telefone, WhatsApp ou email.</p>}
 
         <label>
           Estúdio
@@ -118,6 +120,13 @@ export default function BookingDialog({ initial, onSave, onDelete, onClose, mode
           Telefone
           <input type="tel" required={isRequest} minLength={isRequest ? 6 : undefined} maxLength={40} value={d.phone} onChange={(e) => set('phone', e.target.value)} />
         </label>
+        {isRequest && (
+          <label>
+            Email (opcional)
+            <input type="email" maxLength={254} autoComplete="email" value={d.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+            <span className="hint">Só para lhe respondermos sobre este pedido. É apagado até 30 dias depois da resposta.</span>
+          </label>
+        )}
         <label>
           Nota
           <textarea rows={3} maxLength={isRequest ? 500 : 2000} value={d.note} onChange={(e) => set('note', e.target.value)} />

@@ -1,5 +1,6 @@
 """Request and response models. Validation of studio rules happens here, before any route runs."""
 from datetime import datetime
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -98,8 +99,17 @@ class Busy(BaseModel):
 
 class RequestIn(BookingIn):
     phone: str = Field(min_length=6, max_length=40)
+    email: str = Field(default="", max_length=254)
     note: str = Field(default="", max_length=500)
     website: str = Field(default="", max_length=200)  # honeypot: people leave it empty
+
+    @field_validator("email")
+    @classmethod
+    def valid_reply_address(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.fullmatch(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+", value):
+            raise ValueError("Introduza um endereço de email válido.")
+        return value
 
 
 class RequestOut(BaseModel):
@@ -111,5 +121,21 @@ class RequestOut(BaseModel):
     end: datetime
     client_name: str
     phone: str
+    email: str
     note: str
     created_at: datetime
+
+
+class RejectIn(BaseModel):
+    message: str = Field(default="", max_length=500)
+    send_email: bool = False
+
+    @model_validator(mode="after")
+    def require_message_for_email(self):
+        self.message = self.message.strip()
+        if self.send_email and not self.message:
+            raise ValueError("Escreva a mensagem para o cliente.")
+        return self
+
+
+RefusalEmailResult = Literal["sent", "failed", "not_configured", "no_address", "not_requested"]
